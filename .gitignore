@@ -1,0 +1,20 @@
+# Build output
+/bin/
+
+# Frontend
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+
+# Local runtime data and config
+/data/
+/config.yaml
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/

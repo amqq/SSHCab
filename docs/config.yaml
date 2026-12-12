@@ -1,0 +1,216 @@
+# =============================================================================
+# SSHCab configuration file (config.yaml)
+# =============================================================================
+#
+# Start SSHCab with:   sshcab --config /path/to/config.yaml
+# If --config is omitted, SSHCab looks for ./config.yaml.
+#
+# What belongs here:
+#   Only settings that are read once at startup and need a restart to change
+#   (listen address, TLS, database, storage paths, admin login, proxy/CDN
+#   trust, global resource limits, logging).
+#
+# What does NOT belong here:
+#   Everything that can change at runtime (SSH defaults, concurrency, timeouts,
+#   rate limits, session lifetime, monitoring intervals, retention, ...) is
+#   configured in the admin panel under Settings and stored in the database.
+#   See docs/readme.md and the settings in docs/api/openapi.yaml.
+#
+# Durations use Go syntax: 500ms, 30s, 5m, 2h.
+# Sizes accept a plain number of bytes or a unit: KiB, MiB, GiB (e.g. 2GiB).
+# Relative paths are resolved against the directory of this file.
+#
+# SSHCab refuses to start and prints a clear error when a required key is
+# missing, a value is invalid, or a path is not writable.
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# HTTP server
+# -----------------------------------------------------------------------------
+server:
+  # Address and port the admin panel and API listen on.
+  # Use "127.0.0.1:8080" to accept local connections only (e.g. behind a
+  # reverse proxy on the same host).
+  # Required.
+  listen: "0.0.0.0:8080"
+
+  # Optional HTTPS. When both files are set, SSHCab serves HTTPS only.
+  # Leave both empty to serve plain HTTP (only recommended behind a TLS
+  # terminating proxy or CDN).
+  tls:
+    cert_file: ""          # PEM certificate (full chain)
+    key_file: ""           # PEM private key
+
+  # Maximum time to read a full request (headers and body). Large file
+  # uploads are streamed, so this applies per read, not per upload.
+  read_timeout: 60s
+
+  # Maximum time to write a response. Does not apply to WebSocket
+  # connections (live output, terminal), which have their own keepalive.
+  write_timeout: 60s
+
+  # How long an idle keep-alive HTTP connection stays open.
+  idle_timeout: 120s
+
+  # Maximum request body size. This is the hard upper limit for files uploaded
+  # through the panel (File Uploader, template files, TXT imports, keys).
+  body_limit: 2GiB
+
+
+# -----------------------------------------------------------------------------
+# Admin authentication
+# -----------------------------------------------------------------------------
+auth:
+  # Admin login for the panel. The password is stored in plaintext in this
+  # file for the initial version. Restrict file permissions: chmod 600.
+  # Both are required.
+  username: "admin"
+  password: "change-me"
+
+  session:
+    # Name of the session cookie.
+    cookie_name: "sshcab_session"
+
+    # Whether the session cookie has the Secure flag.
+    #   auto  - Secure when TLS is enabled here OR the request arrived through a
+    #           trusted CDN/proxy that reports HTTPS (see cdn.proto_header)
+    #   true  - always Secure (use when TLS terminates at a proxy/CDN)
+    #   false - never Secure (local plain-HTTP testing only)
+    secure_cookie: auto
+
+    # Session lifetime is configured in the panel (Settings > Security).
+
+
+# -----------------------------------------------------------------------------
+# CDN / reverse proxy trust
+# -----------------------------------------------------------------------------
+# Controls how SSHCab finds the real client IP. The client IP is used for
+# failed-request rate limiting and audit logging.
+#
+# Forwarded headers are trusted ONLY when the TCP peer address is inside
+# trusted_ranges. Requests from any other address use the TCP peer address
+# and their forwarded headers are ignored, so they cannot spoof their IP.
+cdn:
+  # Turn proxy/CDN header handling on or off.
+  enabled: false
+
+  # CIDR ranges of your CDN edge servers or reverse proxies.
+  # Example (Cloudflare publishes its list at https://www.cloudflare.com/ips/):
+  #   - "173.245.48.0/20"
+  #   - "2400:cb00::/32"
+  # Use "127.0.0.1/32" and "::1/128" for a reverse proxy on the same host.
+  # Ranges that cover every address (0.0.0.0/0, ::/0) are refused.
+  trusted_ranges: []
+
+  # Header that carries the original client IP, checked in order; the first
+  # header present wins. Common values:
+  #   Cloudflare:        CF-Connecting-IP
+  #   Akamai:            True-Client-IP
+  #   Nginx / generic:   X-Real-IP, X-Forwarded-For
+  # For X-Forwarded-For, SSHCab walks the list from right to left and picks
+  # the first address that is not in trusted_ranges, so clients cannot fake
+  # it. Single-value headers (CF-Connecting-IP, True-Client-IP, X-Real-IP)
+  # are used as-is: only list one if the proxy directly in front of SSHCab
+  # always sets or overwrites it. Otherwise a client can send any value,
+  # which defeats the failed-request blocking.
+  ip_headers:
+    - "X-Forwarded-For"
+
+  # Header that reports the original scheme (http/https). Used for
+  # secure_cookie: auto. Leave empty to ignore.
+  proto_header: "X-Forwarded-Proto"
+
+
+# -----------------------------------------------------------------------------
+# Database
+# -----------------------------------------------------------------------------
+database:
+  # Database backend. Only "sqlite" is supported in this release; the
+  # storage layer is built behind an interface so "postgres" can be added.
+  driver: sqlite
+
+  sqlite:
+    # Database file. Created on first start, including parent directories.
+    path: "./data/sshcab.db"
+
+    # How long a write waits for a lock before failing.
+    busy_timeout: 5s
+
+    # WAL allows concurrent readers while process output is being written.
+    # Allowed: WAL, DELETE. Keep WAL unless the file is on a network share.
+    journal_mode: WAL
+
+    # Allowed: NORMAL, FULL. NORMAL is safe with WAL and much faster.
+    synchronous: NORMAL
+
+    # Maximum open connections in the read pool. Writes always go through a
+    # single connection, which is how SQLite works best.
+    max_read_connections: 8
+
+
+# -----------------------------------------------------------------------------
+# In-memory cache (Otter)
+# -----------------------------------------------------------------------------
+# Holds sessions, rate-limit counters, panel settings and frequently read
+# records (servers, groups). The cache is not persisted, so a restart logs
+# out every session.
+cache:
+  # Maximum number of entries before the least valuable ones are evicted.
+  max_entries: 100000
+
+
+# -----------------------------------------------------------------------------
+# File storage on the SSHCab host
+# -----------------------------------------------------------------------------
+# Scripts are NOT stored on disk; script bodies and commands live in the
+# database. Only binary/uploaded files use these directories.
+storage:
+  # Destination directory for files uploaded through the panel:
+  #   - local files for File Uploader processes
+  #   - files attached to template "Upload file" steps
+  # Files are stored under generated names; original names and metadata are
+  # kept in the database.
+  files_dir: "./data/files"
+
+  # Scratch space for HTTP URL downloads (downloaded once, then sent to all
+  # target servers) and in-progress uploads. Cleaned on start and after
+  # each process finishes.
+  temp_dir: "./data/tmp"
+
+  # Encrypted backups created in Settings → Backup & Restore. They are listed
+  # in the Library and are never part of another backup. A restore is staged
+  # here and applied when SSHCab restarts itself; the data it replaced is
+  # kept in <backups_dir>/.previous until the next restore.
+  backups_dir: "./data/backups"
+
+
+# -----------------------------------------------------------------------------
+# Global SSH resource limits
+# -----------------------------------------------------------------------------
+# Per-connection behaviour (timeouts, keepalive, host keys) and per-process
+# concurrency are panel settings. This section only holds host-wide caps
+# sized for the machine SSHCab runs on.
+ssh:
+  # Maximum simultaneous outbound SSH connections across everything:
+  # processes, live terminals, monitoring and connection tests.
+  # Work beyond this limit waits in a queue. The panel's "Maximum process
+  # concurrency" setting cannot be set higher than this value.
+  max_connections: 500
+
+
+# -----------------------------------------------------------------------------
+# Logging
+# -----------------------------------------------------------------------------
+# Logs are written as JSON, one object per line, and never contain
+# passwords, private keys, script inputs or session tokens.
+logging:
+  # Allowed: debug, info, warn, error
+  level: info
+
+  # A file path, "stdout" or "stderr". The panel's Logs page shows the
+  # contents of this file; with stdout or stderr there is nothing to show
+  # there (use your service manager's log viewer instead).
+  # The file is appended to and not rotated; use logrotate (with
+  # copytruncate) or similar if it grows too large.
+  output: "./data/sshcab.log"

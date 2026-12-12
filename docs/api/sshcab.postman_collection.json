@@ -1,0 +1,2579 @@
+{
+  "item": [
+    {
+      "name": "Auth",
+      "description": "",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "health"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Log in to the panel",
+          "request": {
+            "description": {
+              "content": "Sets the session cookie. Failed attempts count toward the request\nblocking (Settings → Security).\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "disabled": false,
+                "key": "X-Requested-With",
+                "value": "SSHCab"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Login state",
+          "request": {
+            "description": {
+              "content": "Always 200. Reads only the session cookie (not API tokens).",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        }
+      ]
+    },
+    {
+      "name": "API tokens",
+      "description": "",
+      "item": [
+        {
+          "name": "List API tokens",
+          "request": {
+            "description": {
+              "content": "Panel login only; API tokens get 403. Expired tokens are included.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "tokens"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Create an API token",
+          "request": {
+            "description": {
+              "content": "Panel login only. The plain token is returned **once**, in this\nresponse; SSHCab stores only its SHA-256 hash. At most 100 tokens.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "tokens"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "disabled": false,
+                "key": "X-Requested-With",
+                "value": "SSHCab"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"CI deploy\",\n  \"days\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Delete (revoke) an API token",
+          "request": {
+            "description": {
+              "content": "The token stops working at once.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "tokens",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "disabled": false,
+                "key": "X-Requested-With",
+                "value": "SSHCab"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dashboard",
+      "description": "",
+      "item": [
+        {
+          "name": "Inventory counts and SSHCab host metrics",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "dashboard"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Settings",
+      "description": "",
+      "item": [
+        {
+          "name": "All runtime settings",
+          "request": {
+            "description": {
+              "content": "Secrets are write-only: `default_private_key`,\n`default_key_passphrase` and `telegram_bot_token` are never\nreturned; `*_set` flags say whether they are stored.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "settings"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Change settings (partial)",
+          "request": {
+            "description": {
+              "content": "Send only the keys to change. Unknown keys and invalid values are\nrejected and nothing is saved. Read-only keys in the body are\nignored. Sending `default_private_key` without\n`default_key_passphrase` means \"no passphrase\"; an empty key removes\nthe default key. PuTTY (.ppk) keys are stored in OpenSSH format.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "settings"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"default_concurrency\": 20,\n  \"step_timeout\": \"30m\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Telegram bot status",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "telegram",
+                "status"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Groups",
+      "description": "",
+      "item": [
+        {
+          "name": "List groups",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "groups"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Create a group",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "groups"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"web\",\n  \"description\": \"Web servers\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Rename or describe a group",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "groups",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"web\",\n  \"description\": \"Frontend nodes\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete a group",
+          "request": {
+            "description": {
+              "content": "Its servers move to the default group. The default group cannot be deleted.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "groups",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Servers",
+      "description": "",
+      "item": [
+        {
+          "name": "List servers",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "servers"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": false,
+                  "key": "group",
+                  "value": "all"
+                }
+              ],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Add a server",
+          "request": {
+            "description": {
+              "content": "SSHCab connects first and adds the server only if that works. It\nreads the hostname, location (IP info command) and Server Info.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "servers"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"web-1\",\n  \"group_id\": 0,\n  \"host\": \"203.0.113.10\",\n  \"port\": 22,\n  \"username\": \"root\",\n  \"password\": \"secret\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Help text for the TXT import format",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                "import-format"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Import servers from TXT content",
+          "request": {
+            "description": {
+              "content": "`content` has one server per line: `host,port,username,password,name`\n(CSV rules; only host is required). Empty fields use the defaults in\nthe request. The optional key is used for every line. Every server\nis connected to; the result lists what was added and what failed.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                "import"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"group_id\": 0,\n  \"port\": 22,\n  \"username\": \"root\",\n  \"password\": \"secret\",\n  \"private_key\": \"\",\n  \"passphrase\": \"\",\n  \"content\": \"10.0.0.5\\n10.0.0.6,2222,deploy,,web-2\\n\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete several servers",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                "delete"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    12,\n    13\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Move several servers to a group",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                "move"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    12,\n    13\n  ],\n  \"group_id\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "One server, with Server Info and fingerprints",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Edit a server",
+          "request": {
+            "description": {
+              "content": "A full replace of the editable fields (send them all). When the\nconnection details change, SSHCab connects again before saving.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"web-1\",\n  \"group_id\": 1,\n  \"host\": \"203.0.113.10\",\n  \"port\": 22,\n  \"username\": \"root\",\n  \"password\": \"secret\",\n  \"datacenter\": \"Hetzner\",\n  \"country\": \"DE\",\n  \"city\": \"Falkenstein\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete a server",
+          "request": {
+            "description": {
+              "content": "Nothing changes on the server; its process history stays.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE"
+          }
+        },
+        {
+          "name": "Connection details (with the password)",
+          "request": {
+            "description": {
+              "content": "Private keys are never returned.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id",
+                "credentials"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Forget the stored host key",
+          "request": {
+            "description": {
+              "content": "The next connection stores the key the server presents.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id",
+                "reset-host-key"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST"
+          }
+        },
+        {
+          "name": "Collect Server Info again",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id",
+                "system-info"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST"
+          }
+        },
+        {
+          "name": "Completed operations on this server (latest 200)",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id",
+                "operations"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Processes running on this server now",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id",
+                "active"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        }
+      ]
+    },
+    {
+      "name": "File manager",
+      "description": "Browse a server over SFTP. Every request opens its own SSH connection.",
+      "item": [
+        {
+          "name": "List a folder",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id",
+                "fs",
+                "list"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": false,
+                  "key": "path",
+                  "value": "/etc"
+                }
+              ],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Download a file",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id",
+                "fs",
+                "download"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": false,
+                  "key": "path",
+                  "value": "/etc"
+                }
+              ],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/octet-stream"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Upload a file",
+          "request": {
+            "description": {
+              "content": "The body is the raw file. Limited by `server.body_limit` in config.yaml.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id",
+                "fs",
+                "upload"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": false,
+                  "key": "dir",
+                  "value": "/opt/app"
+                },
+                {
+                  "disabled": false,
+                  "key": "name",
+                  "value": "app.tar.gz"
+                },
+                {
+                  "disabled": false,
+                  "key": "overwrite",
+                  "value": "0"
+                }
+              ],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/octet-stream"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "file",
+              "file": {}
+            }
+          }
+        },
+        {
+          "name": "Create a folder",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id",
+                "fs",
+                "mkdir"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"path\": \"/opt/app\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Rename or move a file or folder",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id",
+                "fs",
+                "rename"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from\": \"/opt/app/old.conf\",\n  \"to\": \"/opt/app/new.conf\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete a file or folder (with its contents)",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "servers",
+                ":id",
+                "fs",
+                "delete"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"path\": \"/opt/app/old.conf\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Scripts",
+      "description": "",
+      "item": [
+        {
+          "name": "List scripts",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "scripts"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Create a script",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "scripts"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Update packages\",\n  \"source_type\": \"command\",\n  \"install_command\": \"apt-get update && apt-get -y upgrade\",\n  \"pre_install\": \"\",\n  \"post_install\": \"\",\n  \"inputs\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "One script",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "scripts",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Edit a script",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "scripts",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Install nginx\",\n  \"source_type\": \"body\",\n  \"body\": \"#!/bin/bash\\nset -e\\napt-get install -y nginx\\n\",\n  \"pre_install\": \"\",\n  \"post_install\": \"systemctl enable --now nginx\",\n  \"inputs\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete a script",
+          "request": {
+            "description": {
+              "content": "Scripts used by a template cannot be deleted.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "scripts",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Templates",
+      "description": "",
+      "item": [
+        {
+          "name": "List templates",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "templates"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Create a template",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "templates"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"OS check\",\n  \"description\": \"Branch on the distribution\",\n  \"steps\": [\n    {\n      \"id\": \"detect\",\n      \"type\": \"command\",\n      \"name\": \"Detect OS\",\n      \"command\": {\n        \"commands\": \"cat /etc/os-release\"\n      }\n    },\n    {\n      \"id\": \"branch\",\n      \"type\": \"condition\",\n      \"condition\": {\n        \"branches\": [\n          {\n            \"id\": \"ubuntu\",\n            \"label\": \"Ubuntu\",\n            \"when\": {\n              \"step_id\": \"detect\",\n              \"check\": \"contains\",\n              \"value\": \"ubuntu\"\n            },\n            \"steps\": [\n              {\n                \"id\": \"apt\",\n                \"type\": \"command\",\n                \"command\": {\n                  \"commands\": \"apt-get update\"\n                }\n              }\n            ]\n          }\n        ],\n        \"else\": [\n          {\n            \"id\": \"other\",\n            \"type\": \"command\",\n            \"command\": {\n              \"commands\": \"echo unsupported\"\n            }\n          }\n        ]\n      }\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "One template with its steps",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "templates",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Edit a template",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "templates",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Uptime\",\n  \"description\": \"\",\n  \"steps\": [\n    {\n      \"id\": \"s1\",\n      \"type\": \"command\",\n      \"command\": {\n        \"commands\": \"uptime\"\n      }\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete a template",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "templates",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Library",
+      "description": "",
+      "item": [
+        {
+          "name": "List library files",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "files"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Upload a file to the library",
+          "request": {
+            "description": {
+              "content": "The body is the raw file. Limited by `server.body_limit` in config.yaml.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "files"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": false,
+                  "key": "name",
+                  "value": "app.tar.gz"
+                }
+              ],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/octet-stream"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "file",
+              "file": {}
+            }
+          }
+        },
+        {
+          "name": "Delete a library file",
+          "request": {
+            "description": {
+              "content": "Files used by templates or by running processes cannot be deleted.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "files",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE"
+          }
+        },
+        {
+          "name": "Where a file is used",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "files",
+                ":id",
+                "usage"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Download a library file",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "files",
+                ":id",
+                "download"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/octet-stream"
+              }
+            ],
+            "method": "GET"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Backups",
+      "description": "Encrypted backups. Panel login only.",
+      "item": [
+        {
+          "name": "List stored backups",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "backups"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": {
+              "content": "Panel login only; API tokens get 403.",
+              "type": "text/plain"
+            }
+          }
+        },
+        {
+          "name": "Estimated size of a new backup",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "backups",
+                "estimate"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": {
+              "content": "Content sizes before compression.",
+              "type": "text/plain"
+            }
+          }
+        },
+        {
+          "name": "Start creating a backup",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "backups"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "disabled": false,
+                "key": "X-Requested-With",
+                "value": "SSHCab"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": {
+              "content": "Runs in the background; poll the job for progress. The password is not stored.",
+              "type": "text/plain"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"correct horse battery staple\",\n  \"include_files\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Progress of the latest backup",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "backups",
+                "job"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Download a backup",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "backups",
+                ":name",
+                "download"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "name",
+                  "value": "sshcab-20261210-153000.sshcab-backup"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Delete a backup",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "backups",
+                ":name"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "name",
+                  "value": "sshcab-20261210-153000.sshcab-backup"
+                }
+              ]
+            },
+            "header": [
+              {
+                "disabled": false,
+                "key": "X-Requested-With",
+                "value": "SSHCab"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Restore a backup",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "backups",
+                "restore"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "disabled": false,
+                "key": "X-Requested-With",
+                "value": "SSHCab"
+              },
+              {
+                "key": "X-Backup-Password",
+                "value": "Y29ycmVjdCBob3JzZSBiYXR0ZXJ5IHN0YXBsZQ=="
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/octet-stream"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": {
+              "content": "The body is the backup file; X-Backup-Password is the password, base64-encoded (UTF-8). Replaces all data and restarts SSHCab.",
+              "type": "text/plain"
+            },
+            "body": {
+              "mode": "file",
+              "file": {}
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Processes",
+      "description": "",
+      "item": [
+        {
+          "name": "List processes",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "processes"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": false,
+                  "key": "state",
+                  "value": "active"
+                }
+              ],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Start a process",
+          "request": {
+            "description": {
+              "content": "Runs commands, a script, a template or a file upload on the selected\nservers and groups. Exactly one of `command`, `script`, `template`\nand `upload` matches `type`.\n",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "processes"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Uptime\",\n  \"type\": \"command\",\n  \"group_ids\": [\n    1\n  ],\n  \"server_ids\": [],\n  \"concurrency\": 10,\n  \"on_error\": \"continue\",\n  \"command\": {\n    \"commands\": \"uptime\\nhostname\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Try commands on one server",
+          "request": {
+            "description": {
+              "content": "Runs the commands once and returns the output. Nothing is stored.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "processes",
+                "check",
+                "command"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"server_id\": 1,\n  \"commands\": \"uptime\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Check an upload destination on every target",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "processes",
+                "check",
+                "upload"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"server_ids\": [],\n  \"group_ids\": [\n    1\n  ],\n  \"dest_dir\": \"/etc/nginx\",\n  \"file_name\": \"nginx.conf\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete finished processes from history",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "processes",
+                "delete"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    41,\n    42\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "One process, with its configuration",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "processes",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Delete a finished process from history",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "processes",
+                ":id"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE"
+          }
+        },
+        {
+          "name": "Per-server state of a process",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "processes",
+                ":id",
+                "targets"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "One server's result with full output",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "processes",
+                ":id",
+                "targets",
+                ":tid"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                },
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "tid",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Unique outputs and unique errors",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "processes",
+                ":id",
+                "groups"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        },
+        {
+          "name": "Cancel a running process",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "processes",
+                ":id",
+                "cancel"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "1",
+                  "key": "id",
+                  "disabled": false
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Logs",
+      "description": "",
+      "item": [
+        {
+          "name": "Read SSHCab's own log file, newest first",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "logs"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": false,
+                  "key": "before",
+                  "value": "-1"
+                },
+                {
+                  "disabled": false,
+                  "key": "limit",
+                  "value": "500"
+                },
+                {
+                  "disabled": false,
+                  "key": "level",
+                  "value": "WARN"
+                },
+                {
+                  "disabled": true,
+                  "key": "q",
+                  "value": ""
+                }
+              ],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET"
+          }
+        }
+      ]
+    },
+    {
+      "name": "End",
+      "description": "Ends the panel session started by \"Log in to the panel\".",
+      "item": [
+        {
+          "name": "Log out",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "disabled": false,
+                "key": "X-Requested-With",
+                "value": "SSHCab"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "username",
+      "value": "admin",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "",
+      "type": "secret"
+    }
+  ],
+  "info": {
+    "name": "SSHCab API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": {
+      "type": "text/markdown",
+      "content": "Requests for every SSHCab HTTP endpoint, generated from `docs/api/openapi.yaml`.\n\n**Setup**\n1. Set the collection variable `baseUrl` to your SSHCab address, for example `https://sshcab.example.com`.\n2. In the panel, open **Settings → API tokens**, create a token and paste it into the collection variable `token`.\n\nEvery request then authenticates with `Authorization: Bearer {{token}}`; the CSRF header is not needed with a token.\n\n**API tokens folder:** tokens can only be managed from a panel login. Run **Auth → Log in to the panel** first (set `username` and `password`); Postman keeps the session cookie. These requests send no token.\n\nWebSocket endpoints (live terminal, monitoring, Cluster Terminal, process stream) are described in `docs/api/README.md`; use Postman's WebSocket request type for them.\n\nErrors are JSON: `{\"error\": \"...\", \"fields\": {\"name\": \"problem\"}}`."
+    }
+  }
+}

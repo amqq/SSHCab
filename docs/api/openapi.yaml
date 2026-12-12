@@ -1,0 +1,1910 @@
+openapi: 3.1.0
+info:
+  title: SSHCab API
+  version: "1"
+  summary: HTTP API of SSHCab, the self-hosted SSH management panel.
+  description: |
+    Everything the admin panel does goes through this API. See
+    [README.md](README.md) for authentication, errors, limits and the
+    WebSocket protocols.
+
+    * **Auth:** a panel session cookie (`POST /api/auth/login`) or an API
+      token (`Authorization: Bearer sshcab_…`, created in Settings → Security →
+      API tokens).
+    * **CSRF:** with the session cookie, every non-GET request needs the
+      header `X-Requested-With: SSHCab`. Token requests do not.
+    * **Errors:** JSON `{"error": "...", "fields": {"name": "problem"}}`.
+  license:
+    name: MIT
+servers:
+  - url: "{baseUrl}"
+    variables:
+      baseUrl:
+        default: http://127.0.0.1:8080
+        description: Address of your SSHCab instance
+security:
+  - bearerToken: []
+  - sessionCookie: []
+tags:
+  - name: Auth
+  - name: Dashboard
+  - name: Settings
+  - name: API tokens
+  - name: Groups
+  - name: Servers
+  - name: File manager
+    description: Browse a server over SFTP. Every request opens its own SSH connection.
+  - name: Scripts
+  - name: Templates
+  - name: Library
+  - name: Backups
+    description: |
+      Encrypted backups of the database and, optionally, the library files.
+      Panel login only: API tokens get 403.
+  - name: Processes
+  - name: Logs
+  - name: WebSockets
+    description: |
+      WebSocket endpoints. OpenAPI cannot describe their messages; see
+      README.md. Browsers must connect from the panel's own origin; token
+      clients may connect from anywhere.
+
+paths:
+  # ---------------------------------------------------------------- auth
+  /api/health:
+    get:
+      operationId: health
+      tags: [Auth]
+      summary: Health check
+      security: []
+      responses:
+        "200":
+          description: SSHCab is running.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { status: { type: string, const: ok } }
+  /api/auth/login:
+    post:
+      operationId: login
+      tags: [Auth]
+      summary: Log in to the panel
+      description: |
+        Sets the session cookie. Failed attempts count toward the request
+        blocking (Settings → Security).
+      security: []
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: Logged in. The response sets the session cookie.
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+              description: "`sshcab_session=…; Path=/; HttpOnly; SameSite=Strict` (Secure behind TLS)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /api/auth/me:
+    get:
+      operationId: me
+      tags: [Auth]
+      summary: Login state
+      description: Always 200. Reads only the session cookie (not API tokens).
+      security: []
+      responses:
+        "200":
+          description: Login state and SSHCab version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+  /api/auth/logout:
+    post:
+      operationId: logout
+      tags: [Auth]
+      summary: Log out
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+
+  # ----------------------------------------------------------- dashboard
+  /api/dashboard:
+    get:
+      operationId: dashboard
+      tags: [Dashboard]
+      summary: Inventory counts and SSHCab host metrics
+      responses:
+        "200":
+          description: Dashboard data.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dashboard" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  # ------------------------------------------------------------ settings
+  /api/settings:
+    get:
+      operationId: getSettings
+      tags: [Settings]
+      summary: All runtime settings
+      description: |
+        Secrets are write-only: `default_private_key`,
+        `default_key_passphrase` and `telegram_bot_token` are never
+        returned; `*_set` flags say whether they are stored.
+      responses:
+        "200":
+          description: Current settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      operationId: updateSettings
+      tags: [Settings]
+      summary: Change settings (partial)
+      description: |
+        Send only the keys to change. Unknown keys and invalid values are
+        rejected and nothing is saved. Read-only keys in the body are
+        ignored. Sending `default_private_key` without
+        `default_key_passphrase` means "no passphrase"; an empty key removes
+        the default key. PuTTY (.ppk) keys are stored in OpenSSH format.
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SettingsUpdate" }
+            example: { default_concurrency: 20, step_timeout: "30m" }
+      responses:
+        "200":
+          description: Settings after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/telegram/status:
+    get:
+      operationId: telegramStatus
+      tags: [Settings]
+      summary: Telegram bot status
+      responses:
+        "200":
+          description: Bot status.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  configured: { type: boolean, description: "A bot token is stored." }
+                  running: { type: boolean, description: "Connected to Telegram." }
+                  username: { type: string, description: "The bot's @username." }
+                  error: { type: string }
+                  users: { type: integer, description: "Number of allowed Telegram users." }
+
+  # ---------------------------------------------------------- api tokens
+  /api/tokens:
+    get:
+      operationId: listTokens
+      tags: [API tokens]
+      summary: List API tokens
+      description: Panel login only; API tokens get 403. Expired tokens are included.
+      security: [{ sessionCookie: [] }]
+      responses:
+        "200":
+          description: Tokens, newest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/APIToken" } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createToken
+      tags: [API tokens]
+      summary: Create an API token
+      description: |
+        Panel login only. The plain token is returned **once**, in this
+        response; SSHCab stores only its SHA-256 hash. At most 100 tokens.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, days]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64, description: "Where the token is used." }
+                days: { type: integer, minimum: 1, maximum: 3650, description: "Days until it expires." }
+            example: { name: CI deploy, days: 30 }
+      responses:
+        "201":
+          description: The new token.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string, example: sshcab_W2Vy0pX7l2…, description: "Shown only now." }
+                  info: { $ref: "#/components/schemas/APIToken" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/tokens/{id}:
+    delete:
+      operationId: deleteToken
+      tags: [API tokens]
+      summary: Delete (revoke) an API token
+      description: The token stops working at once.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/CSRF" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # -------------------------------------------------------------- groups
+  /api/groups:
+    get:
+      operationId: listGroups
+      tags: [Groups]
+      summary: List groups
+      responses:
+        "200":
+          description: Groups; the default group first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Group" } }
+    post:
+      operationId: createGroup
+      tags: [Groups]
+      summary: Create a group
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/groups/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      operationId: updateGroup
+      tags: [Groups]
+      summary: Rename or describe a group
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupInput" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteGroup
+      tags: [Groups]
+      summary: Delete a group
+      description: Its servers move to the default group. The default group cannot be deleted.
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  servers_moved: { type: integer }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ------------------------------------------------------------- servers
+  /api/servers:
+    get:
+      operationId: listServers
+      tags: [Servers]
+      summary: List servers
+      parameters:
+        - name: group
+          in: query
+          description: Group id, or `all` (default).
+          schema: { type: string, example: all }
+      responses:
+        "200":
+          description: Servers without secrets and without Server Info.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Server" } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+    post:
+      operationId: createServer
+      tags: [Servers]
+      summary: Add a server
+      description: |
+        SSHCab connects first and adds the server only if that works. It
+        reads the hostname, location (IP info command) and Server Info.
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerCreate" }
+            example: { name: web-1, host: 203.0.113.10, port: 22, username: root, password: secret }
+      responses:
+        "201":
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Server" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/servers/import-format:
+    get:
+      operationId: importFormat
+      tags: [Servers]
+      summary: Help text for the TXT import format
+      responses:
+        "200":
+          description: Help text.
+          content:
+            application/json:
+              schema: { type: object, properties: { help: { type: string } } }
+  /api/servers/import:
+    post:
+      operationId: importServers
+      tags: [Servers]
+      summary: Import servers from TXT content
+      description: |
+        `content` has one server per line: `host,port,username,password,name`
+        (CSV rules; only host is required). Empty fields use the defaults in
+        the request. The optional key is used for every line. Every server
+        is connected to; the result lists what was added and what failed.
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                group_id: { type: integer, format: int64, description: "0 = the default group" }
+                port: { type: integer, description: "Default port (0 = from Settings)." }
+                username: { type: string }
+                password: { type: string, format: password }
+                private_key: { type: string, description: "OpenSSH, PEM or PuTTY (.ppk) key contents" }
+                passphrase: { type: string, format: password }
+                content: { type: string, example: "10.0.0.5\n10.0.0.6,2222,deploy,,web-2\n" }
+      responses:
+        "200":
+          description: Per-line result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportResult" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/servers/delete:
+    post:
+      operationId: deleteServers
+      tags: [Servers]
+      summary: Delete several servers
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, items: { type: integer, format: int64 }, minItems: 1, maxItems: 10000 }
+      responses:
+        "200":
+          description: Number of servers deleted (unknown ids are skipped).
+          content:
+            application/json:
+              schema: { type: object, properties: { deleted: { type: integer } } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/servers/move:
+    post:
+      operationId: moveServers
+      tags: [Servers]
+      summary: Move several servers to a group
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids, group_id]
+              properties:
+                ids: { type: array, items: { type: integer, format: int64 }, minItems: 1, maxItems: 10000 }
+                group_id: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Number of servers moved.
+          content:
+            application/json:
+              schema: { type: object, properties: { moved: { type: integer } } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/servers/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: getServer
+      tags: [Servers]
+      summary: One server, with Server Info and fingerprints
+      responses:
+        "200":
+          description: The server.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Server" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: updateServer
+      tags: [Servers]
+      summary: Edit a server
+      description: |
+        A full replace of the editable fields (send them all). When the
+        connection details change, SSHCab connects again before saving.
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerUpdate" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Server" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    delete:
+      operationId: deleteServer
+      tags: [Servers]
+      summary: Delete a server
+      description: Nothing changes on the server; its process history stays.
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/servers/{id}/credentials:
+    get:
+      operationId: serverCredentials
+      tags: [Servers]
+      summary: Connection details (with the password)
+      description: Panel login only; API tokens get 403. Private keys are never returned.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Connection details.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  host: { type: string }
+                  port: { type: integer }
+                  username: { type: string }
+                  password: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/servers/{id}/reset-host-key:
+    post:
+      operationId: resetHostKey
+      tags: [Servers]
+      summary: Forget the stored host key
+      description: The next connection stores the key the server presents.
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/CSRF" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/servers/{id}/system-info:
+    post:
+      operationId: refreshSystemInfo
+      tags: [Servers]
+      summary: Collect Server Info again
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/CSRF" }]
+      responses:
+        "200":
+          description: The server with fresh Server Info.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Server" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/servers/{id}/operations:
+    get:
+      operationId: serverCompleted
+      tags: [Servers]
+      summary: Completed operations on this server (latest 200)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Finished targets of processes that ran on this server.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Operation" } }
+  /api/servers/{id}/active:
+    get:
+      operationId: serverActive
+      tags: [Servers]
+      summary: Processes running on this server now
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Running targets.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Operation" } }
+
+  # -------------------------------------------------------- file manager
+  /api/servers/{id}/fs/list:
+    get:
+      operationId: fsList
+      tags: [File manager]
+      summary: List a folder
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - name: path
+          in: query
+          description: Absolute path, `~` or `~/sub`; empty = the SSH user's home.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Folders first, then files.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  path: { type: string }
+                  home: { type: string }
+                  entries: { type: array, items: { $ref: "#/components/schemas/FsEntry" } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/servers/{id}/fs/download:
+    get:
+      operationId: fsDownload
+      tags: [File manager]
+      summary: Download a file
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: path, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The file, streamed (Content-Disposition attachment).
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/servers/{id}/fs/upload:
+    post:
+      operationId: fsUpload
+      tags: [File manager]
+      summary: Upload a file
+      description: The body is the raw file. Limited by `server.body_limit` in config.yaml.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/CSRF" }
+        - { name: dir, in: query, required: true, schema: { type: string }, description: "Destination folder." }
+        - { name: name, in: query, required: true, schema: { type: string }, description: "File name." }
+        - name: overwrite
+          in: query
+          description: "`1` replaces an existing file; otherwise an existing file gives 409."
+          schema: { type: string, enum: ["0", "1"] }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "201":
+          description: Uploaded.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  path: { type: string }
+                  size: { type: integer, format: int64 }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/servers/{id}/fs/mkdir:
+    post:
+      operationId: fsMkdir
+      tags: [File manager]
+      summary: Create a folder
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [path], properties: { path: { type: string } } }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { type: object, properties: { path: { type: string } } }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/servers/{id}/fs/rename:
+    post:
+      operationId: fsRename
+      tags: [File manager]
+      summary: Rename or move a file or folder
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, to]
+              properties:
+                from: { type: string }
+                to: { type: string }
+      responses:
+        "200":
+          description: Renamed.
+          content:
+            application/json:
+              schema: { type: object, properties: { path: { type: string } } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/servers/{id}/fs/delete:
+    post:
+      operationId: fsDelete
+      tags: [File manager]
+      summary: Delete a file or folder (with its contents)
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [path], properties: { path: { type: string } } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  # --------------------------------------------------------- websockets
+  /api/servers/{id}/terminal:
+    get:
+      operationId: terminalStream
+      tags: [WebSockets]
+      summary: Live terminal (WebSocket)
+      description: Interactive shell. See README.md → WebSockets → Live terminal.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: cols, in: query, schema: { type: integer, default: 120 } }
+        - { name: rows, in: query, schema: { type: integer, default: 32 } }
+      responses:
+        "101": { description: "Switching protocols." }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "426": { description: "Not a WebSocket upgrade request." }
+  /api/servers/{id}/monitor:
+    get:
+      operationId: monitorStream
+      tags: [WebSockets]
+      summary: Live server monitoring (WebSocket)
+      description: CPU, memory, network, load and disks every monitoring interval. See README.md.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "101": { description: "Switching protocols." }
+        "426": { description: "Not a WebSocket upgrade request." }
+  /api/cluster/ws:
+    get:
+      operationId: clusterStream
+      tags: [WebSockets]
+      summary: Cluster Terminal (WebSocket)
+      description: One shell per server with input forwarding. See README.md.
+      parameters:
+        - { name: resume, in: query, schema: { type: string }, description: "Session id to reattach to." }
+      responses:
+        "101": { description: "Switching protocols." }
+        "426": { description: "Not a WebSocket upgrade request." }
+  /api/processes/{id}/stream:
+    get:
+      operationId: processStream
+      tags: [WebSockets]
+      summary: Live process events (WebSocket)
+      description: A snapshot, then live updates and output until the process ends. See README.md.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: target, in: query, schema: { type: integer }, description: "Also stream the output of this target." }
+      responses:
+        "101": { description: "Switching protocols." }
+        "426": { description: "Not a WebSocket upgrade request." }
+
+  # ------------------------------------------------------------- scripts
+  /api/scripts:
+    get:
+      operationId: listScripts
+      tags: [Scripts]
+      summary: List scripts
+      responses:
+        "200":
+          description: Scripts (without bodies).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ScriptListItem" } }
+    post:
+      operationId: createScript
+      tags: [Scripts]
+      summary: Create a script
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScriptInput" }
+            example: { name: Update packages, source_type: command, install_command: "apt-get update && apt-get -y upgrade" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Script" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/scripts/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: getScript
+      tags: [Scripts]
+      summary: One script
+      responses:
+        "200":
+          description: The script.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Script" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: updateScript
+      tags: [Scripts]
+      summary: Edit a script
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScriptInput" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Script" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteScript
+      tags: [Scripts]
+      summary: Delete a script
+      description: Scripts used by a template cannot be deleted.
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  # ----------------------------------------------------------- templates
+  /api/templates:
+    get:
+      operationId: listTemplates
+      tags: [Templates]
+      summary: List templates
+      responses:
+        "200":
+          description: Templates (without steps).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/TemplateListItem" } }
+    post:
+      operationId: createTemplate
+      tags: [Templates]
+      summary: Create a template
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TemplateInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Template" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/templates/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: getTemplate
+      tags: [Templates]
+      summary: One template with its steps
+      responses:
+        "200":
+          description: The template.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Template" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: updateTemplate
+      tags: [Templates]
+      summary: Edit a template
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TemplateInput" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Template" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteTemplate
+      tags: [Templates]
+      summary: Delete a template
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ------------------------------------------------------------- library
+  /api/files:
+    get:
+      operationId: listFiles
+      tags: [Library]
+      summary: List library files
+      responses:
+        "200":
+          description: Files, newest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/File" } }
+    post:
+      operationId: uploadFile
+      tags: [Library]
+      summary: Upload a file to the library
+      description: The body is the raw file. Limited by `server.body_limit` in config.yaml.
+      parameters:
+        - { $ref: "#/components/parameters/CSRF" }
+        - { name: name, in: query, required: true, schema: { type: string }, description: "File name." }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "201":
+          description: Stored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/File" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+  /api/files/{id}:
+    delete:
+      operationId: deleteFile
+      tags: [Library]
+      summary: Delete a library file
+      description: Files used by templates or by running processes cannot be deleted.
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/CSRF" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/files/{id}/usage:
+    get:
+      operationId: fileUsage
+      tags: [Library]
+      summary: Where a file is used
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Running processes, history and templates that use the file.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  running: { type: array, items: { $ref: "#/components/schemas/FileUseProcess" } }
+                  history: { type: array, items: { $ref: "#/components/schemas/FileUseProcess" } }
+                  templates:
+                    type: array
+                    items: { type: object, properties: { id: { type: integer }, name: { type: string } } }
+  /api/files/{id}/download:
+    get:
+      operationId: downloadFile
+      tags: [Library]
+      summary: Download a library file
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ------------------------------------------------------------- backups
+  /api/backups:
+    get:
+      operationId: listBackups
+      tags: [Backups]
+      summary: List stored backups
+      security: [{ sessionCookie: [] }]
+      responses:
+        "200":
+          description: Backups in `storage.backups_dir`, newest first.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Backup" } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: createBackup
+      tags: [Backups]
+      summary: Start creating a backup
+      description: |
+        Creates the encrypted archive in the background. Poll
+        `GET /api/backups/job` for progress. One backup at a time. The
+        password is not stored: without it the backup cannot be restored.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, minLength: 8, maxLength: 1024 }
+                include_files: { type: boolean, default: false, description: "Include the library files." }
+            example: { password: correct horse battery staple, include_files: true }
+      responses:
+        "202":
+          description: Started.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupJob" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/backups/estimate:
+    get:
+      operationId: backupEstimate
+      tags: [Backups]
+      summary: Estimated size of a new backup
+      description: Content sizes before compression; the archive is usually smaller.
+      security: [{ sessionCookie: [] }]
+      responses:
+        "200":
+          description: The estimate.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  database: { type: integer, format: int64, description: "Bytes." }
+                  files: { type: integer, format: int64, description: "Bytes of all library files." }
+                  file_count: { type: integer }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/backups/job:
+    get:
+      operationId: backupJob
+      tags: [Backups]
+      summary: Progress of the latest backup
+      security: [{ sessionCookie: [] }]
+      responses:
+        "200":
+          description: The latest job since SSHCab started, or `null`.
+          content:
+            application/json:
+              schema:
+                oneOf: [{ $ref: "#/components/schemas/BackupJob" }, { type: "null" }]
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/backups/restore:
+    post:
+      operationId: restoreBackup
+      tags: [Backups]
+      summary: Restore a backup
+      description: |
+        The body is the raw backup file; the password is sent base64-encoded
+        (UTF-8) in the `X-Backup-Password` header. The backup is decrypted
+        and checked, then SSHCab restarts and **replaces** the database (and
+        the library files, if the backup has them) before it opens the
+        database. The replaced data is moved to `<backups_dir>/.previous`.
+        Refused while processes are running. Limited by `server.body_limit`.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/CSRF" }
+        - { name: X-Backup-Password, in: header, required: true, schema: { type: string, contentEncoding: base64 } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: Restored; SSHCab restarts about a second later.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  restarting: { type: boolean }
+                  backup:
+                    type: object
+                    properties:
+                      created_at: { type: string, format: date-time }
+                      app_version: { type: string }
+                      includes_files: { type: boolean }
+                      files: { type: integer }
+        "400":
+          description: "Wrong password (`fields.password`) or not a valid backup (`fields.file`)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/backups/{name}/download:
+    get:
+      operationId: downloadBackup
+      tags: [Backups]
+      summary: Download a backup
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: "#/components/parameters/BackupName" }]
+      responses:
+        "200":
+          description: The encrypted backup file.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/backups/{name}:
+    delete:
+      operationId: deleteBackup
+      tags: [Backups]
+      summary: Delete a backup
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: "#/components/parameters/BackupName" }, { $ref: "#/components/parameters/CSRF" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ----------------------------------------------------------- processes
+  /api/processes:
+    get:
+      operationId: listProcesses
+      tags: [Processes]
+      summary: List processes
+      parameters:
+        - name: state
+          in: query
+          description: "`active` (default) lists running processes, `history` finished ones."
+          schema: { type: string, enum: [active, history], default: active }
+      responses:
+        "200":
+          description: Processes (without config).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Process" } }
+    post:
+      operationId: startProcess
+      tags: [Processes]
+      summary: Start a process
+      description: |
+        Runs commands, a script, a template or a file upload on the selected
+        servers and groups. Exactly one of `command`, `script`, `template`
+        and `upload` matches `type`.
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProcessSpec" }
+            examples:
+              command:
+                summary: Command Runner
+                value: { name: Uptime, type: command, group_ids: [1], concurrency: 10, on_error: continue, command: { commands: "uptime\nhostname" } }
+              script:
+                summary: Script Runner
+                value: { type: script, server_ids: [3, 4], concurrency: 5, on_error: stop, script: { script_id: 2 } }
+              upload:
+                summary: File Uploader
+                value: { type: upload, group_ids: [1], concurrency: 10, on_error: continue, upload: { source: library, file_id: 7, dest_dir: /etc/nginx, file_name: nginx.conf, create_dir: true, overwrite: true } }
+      responses:
+        "201":
+          description: Started.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Process" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/processes/check/command:
+    post:
+      operationId: checkCommand
+      tags: [Processes]
+      summary: Try commands on one server
+      description: Runs the commands once and returns the output. Nothing is stored.
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [server_id, commands]
+              properties:
+                server_id: { type: integer, format: int64 }
+                commands: { type: string }
+      responses:
+        "200":
+          description: Result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommandCheck" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/processes/check/upload:
+    post:
+      operationId: checkUpload
+      tags: [Processes]
+      summary: Check an upload destination on every target
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                server_ids: { type: array, items: { type: integer, format: int64 } }
+                group_ids: { type: array, items: { type: integer, format: int64 } }
+                dest_dir: { type: string }
+                file_name: { type: string }
+      responses:
+        "200":
+          description: One result per server.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/UploadCheck" } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/processes/delete:
+    post:
+      operationId: deleteProcesses
+      tags: [Processes]
+      summary: Delete finished processes from history
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, items: { type: integer, format: int64 }, minItems: 1, maxItems: 1000 }
+      responses:
+        "200":
+          description: Number deleted (running processes are skipped).
+          content:
+            application/json:
+              schema: { type: object, properties: { deleted: { type: integer } } }
+        "400": { $ref: "#/components/responses/ValidationError" }
+  /api/processes/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      operationId: getProcess
+      tags: [Processes]
+      summary: One process, with its configuration
+      responses:
+        "200":
+          description: The process (live state while running).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Process" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteProcess
+      tags: [Processes]
+      summary: Delete a finished process from history
+      parameters: [{ $ref: "#/components/parameters/CSRF" }]
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema: { type: object, properties: { deleted: { type: integer } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/processes/{id}/targets:
+    get:
+      operationId: processTargets
+      tags: [Processes]
+      summary: Per-server state of a process
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: One target per server (without full output).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Target" } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/processes/{id}/targets/{tid}:
+    get:
+      operationId: processTarget
+      tags: [Processes]
+      summary: One server's result with full output
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: tid, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: Target with `stdout` and `stderr`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Target" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/processes/{id}/groups:
+    get:
+      operationId: processGroups
+      tags: [Processes]
+      summary: Unique outputs and unique errors
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Servers grouped by identical (normalized) output or error.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  outputs: { type: array, items: { $ref: "#/components/schemas/OutputGroup" } }
+                  errors: { type: array, items: { $ref: "#/components/schemas/OutputGroup" } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/processes/{id}/cancel:
+    post:
+      operationId: cancelProcess
+      tags: [Processes]
+      summary: Cancel a running process
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/CSRF" }]
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  # ---------------------------------------------------------------- logs
+  /api/logs:
+    get:
+      operationId: logs
+      tags: [Logs]
+      summary: Read SSHCab's own log file, newest first
+      parameters:
+        - { name: before, in: query, schema: { type: integer, format: int64, default: -1 }, description: "Byte offset to read before (`next` of the previous page); -1 = end of file." }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 2000, default: 500 } }
+        - { name: level, in: query, schema: { type: string, enum: [DEBUG, INFO, WARN, ERROR] }, description: "Minimum level." }
+        - { name: q, in: query, schema: { type: string }, description: "Case-insensitive text search." }
+      responses:
+        "200":
+          description: One page of entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  available: { type: boolean, description: "False when logging.output is stdout or stderr." }
+                  output: { type: string }
+                  file: { type: string }
+                  size: { type: integer, format: int64 }
+                  entries: { type: array, items: { $ref: "#/components/schemas/LogEntry" } }
+                  next: { type: integer, format: int64, description: "Offset for the next (older) page; -1 at the start of the file." }
+
+components:
+  securitySchemes:
+    bearerToken:
+      type: http
+      scheme: bearer
+      description: API token from Settings → Security → API tokens (`sshcab_…`). Full admin access.
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sshcab_session
+      description: |
+        Panel session from POST /api/auth/login. Non-GET requests also need
+        `X-Requested-With: SSHCab`. The cookie name is `auth.session.cookie_name`.
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    CSRF:
+      name: X-Requested-With
+      in: header
+      description: Required with the session cookie on non-GET requests; not needed with an API token.
+      schema: { type: string, const: SSHCab }
+    BackupName:
+      name: name
+      in: path
+      required: true
+      schema: { type: string, pattern: '^sshcab-\d{8}-\d{6}(-\d{1,3})?\.sshcab-backup$' }
+
+  responses:
+    Ok:
+      description: Done.
+      content:
+        application/json:
+          schema: { type: object, properties: { ok: { type: boolean, const: true } } }
+    ValidationError:
+      description: Invalid input. `fields` names the problems.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: please correct the highlighted fields, fields: { name: must be 1-64 characters } }
+    Unauthorized:
+      description: Not logged in, or an invalid or expired API token.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Missing CSRF header, cross-origin request, or not allowed with an API token.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: No such record.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Already exists.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooLarge:
+      description: The body is larger than allowed.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unprocessable:
+      description: Valid input, but the action failed (for example an SSH connection error).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyRequests:
+      description: The client IP is blocked after repeated failed requests. See `Retry-After`.
+      headers:
+        Retry-After: { schema: { type: integer }, description: "Seconds until the block ends." }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        fields:
+          type: object
+          additionalProperties: { type: string }
+          description: Input name → problem.
+    Duration:
+      type: string
+      description: Go duration, for example `30s`, `5m`, `2h`; `0s` = off where allowed.
+      example: 30s
+    Size:
+      type: string
+      description: Byte size with a unit (`KiB`, `MiB`, `GiB`) or a plain number of bytes.
+      example: 1MiB
+    Me:
+      type: object
+      properties:
+        authenticated: { type: boolean }
+        username: { type: string }
+        expires_at: { type: string, format: date-time }
+        version: { type: string }
+    Dashboard:
+      type: object
+      properties:
+        servers: { type: integer }
+        groups: { type: integer }
+        processes: { type: integer }
+        templates: { type: integer }
+        scripts: { type: integer }
+        ssh_connections: { type: integer, description: "Open outbound SSH connections." }
+        ssh_max_connections: { type: integer }
+        refresh_seconds: { type: number }
+        host:
+          type: object
+          description: The SSHCab host's own metrics.
+          properties:
+            cpu_percent: { type: number }
+            memory_percent: { type: number }
+            memory_used: { type: integer }
+            memory_total: { type: integer }
+            net_up_bps: { type: number }
+            net_down_bps: { type: number }
+            net_up_total: { type: integer }
+            net_down_total: { type: integer }
+            sampled_at: { type: string, format: date-time }
+    Settings:
+      allOf:
+        - $ref: "#/components/schemas/SettingsUpdate"
+        - type: object
+          properties:
+            default_private_key_set: { type: boolean, readOnly: true }
+            default_private_key_fingerprint: { type: string, readOnly: true }
+            telegram_bot_token_set: { type: boolean, readOnly: true }
+            ssh_max_connections: { type: integer, readOnly: true, description: "ssh.max_connections from config.yaml." }
+    SettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        default_group_name: { type: string, minLength: 1, maxLength: 64 }
+        default_ssh_port: { type: integer, minimum: 1, maximum: 65535, default: 22 }
+        default_ssh_username: { type: string, default: root }
+        default_ssh_password: { type: string }
+        default_private_key: { type: string, writeOnly: true, description: "OpenSSH, PEM or PuTTY key; empty removes it." }
+        default_key_passphrase: { type: string, writeOnly: true }
+        connect_timeout: { $ref: "#/components/schemas/Duration", description: "1s–2m, default 10s" }
+        keepalive_interval: { $ref: "#/components/schemas/Duration", description: "0 or 5s–10m, default 30s" }
+        host_key_checking: { type: string, enum: [trust-on-first-use, disabled] }
+        ip_info_command: { type: string }
+        default_concurrency: { type: integer, minimum: 1, default: 10 }
+        max_concurrency: { type: integer, minimum: 1, default: 100, description: "At most ssh.max_connections." }
+        default_on_error: { type: string, enum: [continue, stop] }
+        step_timeout: { $ref: "#/components/schemas/Duration", description: "0 or 1s–24h" }
+        script_inactivity_timeout: { $ref: "#/components/schemas/Duration", description: "0 or 10s–24h, default 10m" }
+        output_limit: { $ref: "#/components/schemas/Size", description: "64KiB–64MiB, default 1MiB" }
+        http_download_timeout: { $ref: "#/components/schemas/Duration", description: "10s–24h, default 10m" }
+        http_download_max_size: { $ref: "#/components/schemas/Size", description: "1MiB–100GiB, default 2GiB" }
+        monitoring_interval: { $ref: "#/components/schemas/Duration", description: "2s–5m, default 5s" }
+        dashboard_interval: { $ref: "#/components/schemas/Duration", description: "2s–5m, default 5s" }
+        terminal_idle_timeout: { $ref: "#/components/schemas/Duration", description: "0 or 1m–24h, default 30m" }
+        terminal_scrollback: { type: integer, minimum: 100, maximum: 100000, default: 5000 }
+        cluster_max_servers: { type: integer, minimum: 1, maximum: 500, default: 50 }
+        session_lifetime: { $ref: "#/components/schemas/Duration", description: "5m–720h, default 24h" }
+        failed_requests_limit: { type: integer, minimum: 1, maximum: 1000, default: 5 }
+        failed_requests_window: { $ref: "#/components/schemas/Duration", description: "10s–24h, default 1m" }
+        block_duration: { $ref: "#/components/schemas/Duration", description: "1m–720h, default 15m" }
+        history_retention_days: { type: integer, minimum: 0, maximum: 3650, description: "0 = keep forever" }
+        telegram_bot_token: { type: string, writeOnly: true, description: "Token from @BotFather; empty stops the bot." }
+        telegram_allowed_users: { type: string, description: "Telegram user IDs separated by commas." }
+        telegram_notify: { type: string, enum: [all, failed, off], default: failed }
+        telegram_notify_security: { type: boolean, default: true }
+        telegram_panel_url: { type: string, format: uri }
+    APIToken:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        prefix: { type: string, description: "The first characters of the token, to recognise it." }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+        last_used_ip: { type: string }
+    Group:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        description: { type: string }
+        is_default: { type: boolean }
+        server_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    GroupInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        description: { type: string, maxLength: 500 }
+    Server:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        group_id: { type: integer, format: int64 }
+        group_name: { type: string }
+        host: { type: string }
+        port: { type: integer }
+        username: { type: string }
+        has_password: { type: boolean }
+        has_private_key: { type: boolean }
+        key_fingerprint: { type: string, description: "Only on single-server responses." }
+        hostname: { type: string }
+        datacenter: { type: string, description: "ISP or organisation; NA if unknown." }
+        country: { type: string, description: "ISO 3166-1 alpha-2 code, or NA." }
+        city: { type: string }
+        location: { type: string }
+        host_key_fingerprint: { type: string, description: "Only on single-server responses." }
+        last_connected_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        system_info: { type: object, description: "Server Info (OS, CPU, memory, disks, addresses). Only on single-server responses." }
+        system_info_at: { type: string, format: date-time }
+    ServerCreate:
+      type: object
+      required: [host]
+      properties:
+        name: { type: string, maxLength: 128, description: "Empty = the remote hostname." }
+        group_id: { type: integer, format: int64, description: "0 = the default group." }
+        host: { type: string, description: "IP address or hostname." }
+        port: { type: integer, description: "0 = the default port from Settings." }
+        username: { type: string }
+        password: { type: string, format: password }
+        private_key: { type: string, description: "OpenSSH, PEM or PuTTY (.ppk) key contents." }
+        passphrase: { type: string, format: password }
+    ServerUpdate:
+      type: object
+      required: [host, username]
+      properties:
+        name: { type: string }
+        group_id: { type: integer, format: int64 }
+        host: { type: string }
+        port: { type: integer }
+        username: { type: string }
+        password: { type: string, format: password }
+        private_key: { type: [string, "null"], description: "Omit or null to keep the stored key; empty string removes it." }
+        passphrase: { type: [string, "null"] }
+        datacenter: { type: string }
+        country: { type: string }
+        city: { type: string }
+    ImportResult:
+      type: object
+      properties:
+        added:
+          type: array
+          items:
+            type: object
+            properties:
+              line: { type: integer }
+              id: { type: integer, format: int64 }
+              name: { type: string }
+              host: { type: string }
+              port: { type: integer }
+        failed:
+          type: array
+          items:
+            type: object
+            properties:
+              line: { type: integer }
+              text: { type: string }
+              reason: { type: string }
+    FsEntry:
+      type: object
+      properties:
+        name: { type: string }
+        path: { type: string }
+        type: { type: string, enum: [dir, file, link, other] }
+        link_dir: { type: boolean, description: "A symbolic link to a folder." }
+        size: { type: integer, format: int64 }
+        mode: { type: string, example: "-rw-r--r--" }
+        modified: { type: string, format: date-time }
+        uid: { type: integer }
+        gid: { type: integer }
+    ScriptInputRule:
+      type: object
+      required: [type, value]
+      properties:
+        type: { type: string, enum: [sequential, match] }
+        pattern: { type: string, description: "match only" }
+        regex: { type: boolean }
+        value: { type: string }
+        timeout: { $ref: "#/components/schemas/Duration" }
+        repeat: { type: boolean }
+    ScriptInput:
+      type: object
+      required: [name, source_type]
+      properties:
+        name: { type: string, maxLength: 128 }
+        source_type: { type: string, enum: [body, command] }
+        body: { type: string, description: "The script (source_type body)." }
+        install_command: { type: string, description: "One command (source_type command)." }
+        pre_install: { type: string, description: "Commands before, one per line." }
+        post_install: { type: string, description: "Commands after, one per line." }
+        inputs: { type: array, items: { $ref: "#/components/schemas/ScriptInputRule" }, maxItems: 50 }
+    Script:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        source_type: { type: string, enum: [body, command] }
+        body: { type: string }
+        install_command: { type: string }
+        pre_install: { type: array, items: { type: string } }
+        post_install: { type: array, items: { type: string } }
+        inputs: { type: array, items: { $ref: "#/components/schemas/ScriptInputRule" } }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+    ScriptListItem:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        source_type: { type: string }
+        inputs: { type: integer, description: "Number of input rules." }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+    Step:
+      type: object
+      required: [id, type]
+      properties:
+        id: { type: string, pattern: "^[A-Za-z0-9_-]{1,32}$" }
+        type: { type: string, enum: [command, script, upload, condition] }
+        name: { type: string }
+        command: { type: object, properties: { commands: { type: string } } }
+        script: { type: object, properties: { script_id: { type: integer, format: int64 } } }
+        upload:
+          type: object
+          properties:
+            source: { type: string, enum: [library, url] }
+            file_id: { type: integer, format: int64 }
+            url: { type: string }
+            dest_dir: { type: string }
+            file_name: { type: string }
+            create_dir: { type: boolean }
+            overwrite: { type: boolean }
+        condition:
+          type: object
+          properties:
+            branches:
+              type: array
+              maxItems: 10
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  label: { type: string }
+                  when:
+                    type: object
+                    properties:
+                      step_id: { type: string, description: "An earlier step." }
+                      check: { type: string, enum: [contains, not_contains, regex, exit_equals, exit_not_equals] }
+                      value: { type: string }
+                  steps: { type: array, items: { $ref: "#/components/schemas/Step" } }
+            else: { type: array, items: { $ref: "#/components/schemas/Step" } }
+    TemplateInput:
+      type: object
+      required: [name, steps]
+      properties:
+        name: { type: string, maxLength: 128 }
+        description: { type: string, maxLength: 1000 }
+        steps: { type: array, items: { $ref: "#/components/schemas/Step" }, minItems: 1 }
+    Template:
+      allOf:
+        - $ref: "#/components/schemas/TemplateInput"
+        - type: object
+          properties:
+            id: { type: integer, format: int64 }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+            last_used_at: { type: [string, "null"], format: date-time }
+    TemplateListItem:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        description: { type: string }
+        step_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+    File:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        size: { type: integer, format: int64 }
+        sha256: { type: string }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+        missing: { type: boolean, description: "The contents are not on disk (restored from a backup without files)." }
+    Backup:
+      type: object
+      properties:
+        name: { type: string, example: sshcab-20261210-153000.sshcab-backup }
+        size: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        includes_files: { type: boolean }
+        files: { type: integer, description: "Library files in the backup." }
+        app_version: { type: string }
+    BackupJob:
+      type: object
+      properties:
+        id: { type: string }
+        state: { type: string, enum: [running, done, failed] }
+        stage: { type: string, example: Archiving library files }
+        percent: { type: integer, minimum: 0, maximum: 100 }
+        error: { type: string }
+        backup: { $ref: "#/components/schemas/Backup" }
+        started_at: { type: string, format: date-time }
+    FileUseProcess:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        type: { type: string }
+        status: { type: string }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+    ProcessSpec:
+      type: object
+      required: [type]
+      properties:
+        name: { type: string, maxLength: 128, description: "Optional; shown as \"Process #id\" without one." }
+        type: { type: string, enum: [command, script, template, upload] }
+        server_ids: { type: array, items: { type: integer, format: int64 } }
+        group_ids: { type: array, items: { type: integer, format: int64 }, description: "All servers in these groups." }
+        concurrency: { type: integer, minimum: 1, description: "Servers at the same time (at most max_concurrency)." }
+        on_error: { type: string, enum: [continue, stop] }
+        command: { type: object, properties: { commands: { type: string, description: "One command per line." } } }
+        script: { type: object, properties: { script_id: { type: integer, format: int64 } } }
+        template: { type: object, properties: { template_id: { type: integer, format: int64 } } }
+        upload:
+          type: object
+          properties:
+            source: { type: string, enum: [library, url] }
+            file_id: { type: integer, format: int64 }
+            url: { type: string, format: uri }
+            dest_dir: { type: string, description: "Absolute path, or ~/path." }
+            file_name: { type: string }
+            create_dir: { type: boolean }
+            overwrite: { type: boolean }
+    Process:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        type: { type: string, enum: [command, script, template, upload] }
+        status: { type: string, enum: [running, succeeded, failed, cancelled] }
+        has_errors: { type: boolean }
+        concurrency: { type: integer }
+        on_error: { type: string }
+        target_label: { type: string }
+        targets:
+          type: object
+          description: What was selected (single process only).
+          properties:
+            groups: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string } } } }
+            servers: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string } } } }
+        config:
+          type: object
+          description: |
+            What runs (single process only): `command`, `script`, `upload` or
+            `template` snapshot, and the settings in effect
+            (`step_timeout` and `inactivity_timeout` in nanoseconds,
+            `output_limit` in bytes). Script input values are masked.
+        total: { type: integer }
+        done: { type: integer }
+        failed: { type: integer }
+        succeeded: { type: integer }
+        running: { type: integer }
+        skipped: { type: integer }
+        percent: { type: integer }
+        error: { type: string }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+    StepResult:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        type: { type: string }
+        status: { type: string, enum: [running, succeeded, failed] }
+        exit_code: { type: [integer, "null"] }
+        error: { type: string }
+        branch: { type: string }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+    Target:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        process_id: { type: integer, format: int64 }
+        server_id: { type: integer, format: int64 }
+        server_name: { type: string }
+        host: { type: string }
+        status: { type: string, enum: [pending, running, succeeded, failed, skipped] }
+        exit_code: { type: [integer, "null"] }
+        error: { type: string }
+        combined: { type: boolean, description: "stdout and stderr are one stream (PTY)." }
+        truncated: { type: boolean }
+        last_line: { type: string }
+        bytes_done: { type: integer, format: int64 }
+        bytes_total: { type: integer, format: int64 }
+        steps: { type: array, items: { $ref: "#/components/schemas/StepResult" } }
+        started_at: { type: [string, "null"], format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+        stdout: { type: string, description: "Only from /targets/{tid}." }
+        stderr: { type: string, description: "Only from /targets/{tid}." }
+    Operation:
+      allOf:
+        - $ref: "#/components/schemas/Target"
+        - type: object
+          properties:
+            process_name: { type: string }
+            process_type: { type: string }
+    OutputGroup:
+      type: object
+      properties:
+        hash: { type: string }
+        text: { type: string }
+        count: { type: integer }
+        target_ids: { type: array, items: { type: integer, format: int64 } }
+    CommandCheck:
+      type: object
+      properties:
+        server_id: { type: integer, format: int64 }
+        server_name: { type: string }
+        host: { type: string }
+        stdout: { type: string }
+        stderr: { type: string }
+        exit_code: { type: [integer, "null"] }
+        error: { type: string }
+        truncated: { type: boolean }
+    UploadCheck:
+      type: object
+      properties:
+        server_id: { type: integer, format: int64 }
+        server_name: { type: string }
+        host: { type: string }
+        dir: { type: string }
+        dir_exists: { type: boolean }
+        file_exists: { type: boolean }
+        error: { type: string }
+    LogEntry:
+      type: object
+      properties:
+        offset: { type: integer, format: int64 }
+        time: { type: string, format: date-time }
+        level: { type: string }
+        msg: { type: string }
+        attrs: { type: object }
